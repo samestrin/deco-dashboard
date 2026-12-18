@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deco devices</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f5f4;--card:#fff;--ink:#17211f;--soft:#5b6966;--line:#d9dfdd;--accent:#0b6e63;--accent-ink:#fff;--tint:#e0efec;--bad:#a5301f;--warn:#855600}
+@media(prefers-color-scheme:dark){:root{--bg:#111716;--card:#19211f;--ink:#e6eeec;--soft:#9aaba7;--line:#2c3835;--accent:#6fd0c1;--accent-ink:#08211d;--tint:#1d3531;--bad:#ff9d8c;--warn:#e6b85c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 24px 96px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between;margin-bottom:18px}
+h1{font-size:24px;margin:0;letter-spacing:-.01em}
+#status{color:var(--soft);font-size:13px}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent)}
+button.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#nodes{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+#nodes button{text-align:left;padding:9px 14px;min-width:120px}
+#nodes button[aria-pressed=true]{background:var(--tint);border-color:var(--accent)}
+#nodes b{display:block}
+#nodes span{color:var(--soft);font-size:13px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tools input{flex:1 1 260px}
+input[type=search],input[type=text],select{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:7px 11px;min-width:0}
+.wrap{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+th{font-size:13px;font-weight:600;color:var(--soft);white-space:nowrap}
+th button{border:0;background:none;padding:0;font-weight:600}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{display:block;color:var(--soft);font-size:13px}
+td .warn{color:var(--warn)}
+td.act{text-align:right;white-space:nowrap}
+td.act button+button{margin-left:6px}
+tr.off td:not(.act){opacity:.62}
+.res{color:var(--accent);font-weight:600}
+.empty{padding:40px;text-align:center;color:var(--soft)}
+.note{padding:11px 14px;border-radius:8px;margin-bottom:14px;border:1px solid currentColor;color:var(--bad);display:flex;gap:12px;align-items:center;justify-content:space-between}
+.note.soft{color:var(--warn)}
+[hidden]{display:none!important}
+#bulk{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 24px;display:flex;gap:12px;justify-content:center;align-items:center}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:22px;width:min(420px,calc(100vw - 32px))}
+dialog::backdrop{background:#0007}
+dialog h2{font-size:18px;margin:0 0 4px}
+dialog p{margin:0 0 14px;color:var(--soft)}
+dialog label{display:block;font-weight:600;margin-bottom:5px}
+dialog input{width:100%}
+dialog .err{color:var(--bad);min-height:1.45em;margin:8px 0}
+dialog footer{display:flex;gap:8px;justify-content:flex-end}
+</style>
+<main>
+  <header><h1>Deco devices</h1><div><span id="status" role="status">Loading devices…</span> <button id="refresh">Refresh</button></div></header>
+  <div id="error" class="note" role="alert" hidden><span></span><button id="reconnect">Reconnect</button></div>
+  <div id="warning" class="note soft" hidden></div>
+  <div id="nodes" role="group" aria-label="Filter by Deco"></div>
+  <div class="tools">
+    <input type="search" id="q" placeholder="Search name, address or MAC" aria-label="Search devices">
+    <select id="show" aria-label="Show">
+      <option value="all">All devices</option><option value="online">Online</option><option value="joined">Just joined</option>
+      <option value="open">Online, not reserved</option><option value="reserved">Reserved</option><option value="offline">Offline</option>
+    </select>
+  </div>
+  <div class="wrap"><table>
+    <thead><tr>
+      <th><input type="checkbox" id="all" aria-label="Select all shown devices that can be reserved"></th>
+      <th><button data-sort="name">Name</button></th><th><button data-sort="ip">Address</button></th>
+      <th><button data-sort="node">Deco</button></th><th><button data-sort="link">Connection</button></th>
+      <th>MAC</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table><div class="empty" id="empty" hidden>No devices match.</div></div>
+</main>
+<div id="bulk" hidden><span></span><button class="main">Reserve current addresses</button></div>
+<dialog id="dlg"><form method="dialog"><h2></h2><p></p><label for="val"></label><input type="text" id="val" autocomplete="off"><div class="err" role="alert"></div>
+<footer><button type="button" id="cancel">Cancel</button><button class="main" id="save"></button></footer></form></dialog>
+<script>
+const TOKEN="__TOKEN__",$=s=>document.querySelector(s);
+let data=null,node="",sort="ip",dir=1,busy=false,notice="";const picked=new Set();
+const LINK={wired:"Wired",band2_4:"2.4 GHz",band5:"5 GHz",band5_1:"5 GHz",band5_2:"5 GHz",band6:"6 GHz"};
+const label=d=>d.name||"Unnamed device",addr=d=>d.ip||d.reserved||"";
+const isPrivate=d=>(parseInt(d.mac.slice(0,2),16)&3)===2;
+const ipNum=s=>/^\d+(\.\d+){3}$/.test(s)?s.split(".").reduce((a,b)=>a*256+ +b,0):Infinity;
+const canPick=d=>data.reserved!=null&&!d.reserved&&d.online&&ipNum(d.ip)<Infinity;
+const nodeName=m=>data.nodes.find(n=>n.mac===m)?.name||"";
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+async function api(path,body){
+  const r=await fetch(path,{method:body?"POST":"GET",headers:{"X-Deco-Token":TOKEN},body:body&&JSON.stringify(body)})
+    .catch(()=>{throw Error("The dashboard is not running. Start deco.py again.")});
+  const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+async function load(){
+  if(busy)return;busy=true;
+  try{const d=await api("/api/devices"),fresh=!data||d.version!==data.version;data=d;if(fresh)draw()}
+  catch(e){fail(e.message)}finally{busy=false}}
+function fail(m){$("#error").hidden=!m;$("#error span").textContent=m||""}
+function ago(t){return new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}
+function shown(){
+  const q=$("#q").value.trim().toLowerCase(),s=$("#show").value;
+  const f=data.devices.filter(d=>(!node||d.node===node)&&(!q||[d.name,d.ip,d.reserved,d.mac,d.type].some(v=>(v||"").toLowerCase().includes(q)))
+    &&(s==="all"||(s==="online"&&d.online)||(s==="joined"&&d.joined)||(s==="offline"&&!d.online)||(s==="reserved"&&d.reserved)||(s==="open"&&canPick(d))));
+  const key={name:d=>label(d).toLowerCase(),ip:d=>ipNum(addr(d)),node:d=>nodeName(d.node)||"\uffff",link:d=>d.link||"\uffff"}[sort];
+  return f.sort((a,b)=>{const x=key(a),y=key(b);return(x<y?-1:x>y?1:a.mac<b.mac?-1:1)*dir})}
+function draw(){
+  if(!data)return;
+  const on=data.devices.filter(d=>d.online).length;fail(data.error);
+  $("#status").textContent=[data.time||on?`${on} online`:"",data.reserved==null?"":`${data.reserved}${data.limit?" of "+data.limit:""} reserved`,
+    data.step?`reading ${data.step}…`:data.time?"updated "+ago(data.time):""].filter(Boolean).join(", ")||"Not connected";
+  $("#refresh").disabled=!!data.step;
+  $("#warning").hidden=!(data.warnings.length||notice);$("#warning").textContent=[notice,...data.warnings].filter(Boolean).join(" ");
+  const one=data.only&&data.nodes.length===1;$("h1").textContent=one?`Devices on ${data.nodes[0].name}`:"Deco devices";$("#nodes").hidden=one;
+  const tab=(m,n,c)=>el("button",{ariaPressed:String(node===m),onclick(){node=m;draw()}},el("b",{textContent:n}),el("span",{textContent:c}));
+  $("#nodes").replaceChildren(tab("",data.only?"All chosen":"Whole mesh",`${on} online`),...data.nodes.map(n=>tab(n.mac,n.name,
+    n.online?`${data.devices.filter(d=>d.online&&d.node===n.mac).length} online${n.main?", main":""}`:"Deco offline")));
+  const list=shown();
+  for(const m of picked)if(!data.devices.some(d=>d.mac===m&&canPick(d)))picked.delete(m);
+  $("#rows").replaceChildren(...list.map(row));$("#empty").hidden=!!list.length;$("#empty").textContent=data.time||data.devices.length?"No devices match.":data.step?"Waiting for the router. The list usually takes about 30 seconds.":"No devices yet.";
+  document.querySelectorAll("[data-sort]").forEach(b=>b.parentElement.ariaSort=b.dataset.sort===sort?(dir>0?"ascending":"descending"):"none");
+  const can=list.filter(canPick);$("#all").disabled=!can.length;$("#all").checked=can.length>0&&can.every(d=>picked.has(d.mac));
+  $("#bulk").hidden=!picked.size;$("#bulk span").textContent=`${picked.size} selected`}
+function row(d){
+  const box=el("input",{type:"checkbox",disabled:!canPick(d),checked:picked.has(d.mac),ariaLabel:"Select "+label(d),onchange(){this.checked?picked.add(d.mac):picked.delete(d.mac);draw()}});
+  const ip=el("td",{className:"num"},addr(d)||"No address");
+  if(d.reserved)ip.append(el("small",{className:"res",textContent:d.ip&&d.ip!==d.reserved?`Moves to ${d.reserved} on reconnect`:"Reserved"}));
+  const mac=el("td",{className:"num"},d.mac);
+  if(isPrivate(d))mac.append(el("small",{className:"warn",textContent:"Private MAC, may change"}));
+  const extra=[d.online?"":"Offline",d.network&&d.network!=="main"?d.network+" network":""].filter(Boolean).join(", ");
+  const name=el("td",{},label(d));if(d.joined)name.append(el("small",{className:"res",textContent:"Just joined"}));if(d.seen)name.append(el("small",{textContent:"Last seen "+ago(d.seen)}));if(!d.listed&&d.online)name.append(el("small",{textContent:"Found by scan"}));if(extra)name.append(el("small",{textContent:extra}));
+  const act=el("td",{className:"act"},...(d.listed?[el("button",{textContent:"Rename",onclick:()=>rename(d)})]:[]),el("button",{textContent:d.reserved?"Edit address":"Reserve",onclick:()=>reserve(d)}));
+  if(d.reserved)act.append(el("button",{textContent:"Release",onclick:()=>release(d)}));
+  return el("tr",{className:d.online?"":"off"},el("td",{},box),name,ip,el("td",{},(nodeName(d.node)&&nodeName(d.node)+(d.likely?" (likely)":""))||(d.online?(data.step?"Checking…":"Unknown"):"")),el("td",{},LINK[d.link]||d.link),mac,act)}
+function ask({title,text,field,value,button,run}){
+  const g=$("#dlg"),v=$("#val");g.querySelector("h2").textContent=title;g.querySelector("p").textContent=text;
+  g.querySelector("label").textContent=field||"";g.querySelector("label").hidden=v.hidden=!field;v.value=value||"";
+  g.querySelector(".err").textContent="";$("#save").textContent=button;$("#save").disabled=false;
+  g.querySelector("form").onsubmit=async e=>{e.preventDefault();if($("#save").disabled)return;$("#save").disabled=true;$("#save").textContent="Saving, up to a minute…";
+    try{await run(v.value.trim());g.close();load()}catch(x){g.querySelector(".err").textContent=x.message}finally{$("#save").disabled=false;$("#save").textContent=button}};
+  g.showModal();if(field)v.select()}
+$("#cancel").onclick=()=>$("#dlg").close();
+function reserve(d){ask({title:`${d.reserved?"Edit address for":"Reserve an address for"} ${label(d)}`,
+  text:isPrivate(d)?"This device uses a private MAC. Turn that off for this network in its Wi-Fi settings, or the reservation stops working when the MAC changes.":"The device always gets this address. A new address applies the next time it connects.",
+  field:"IP address",value:d.reserved||d.ip,button:d.reserved?"Save address":"Reserve",
+  async run(ip){if(ipNum(ip)===Infinity)throw Error("Enter an address like 192.168.68.50.");
+    const o=data.devices.find(x=>x.mac!==d.mac&&x.online&&x.ip===ip);if(o)throw Error(`${label(o)} is using ${ip} now.`);
+    if(data.nodes.some(n=>n.ip===ip))throw Error("A Deco uses that address.");
+    const r=await api("/api/reserve",{items:[{mac:d.mac,ip}]}),m=Object.values(r.failed)[0];if(m)throw Error(m)}})}
+function rename(d){ask({title:"Rename "+label(d),text:"The new name also shows in the Deco app.",field:"Name",value:d.name,button:"Rename",run:name=>api("/api/rename",{mac:d.mac,name})})}
+function release(d){ask({title:"Release "+d.reserved+"?",text:`${label(d)} goes back to getting any free address.`,button:"Release",run:()=>api("/api/release",{mac:d.mac})})}
+$("#bulk button").onclick=async e=>{const b=e.target,todo=data.devices.filter(d=>picked.has(d.mac)&&canPick(d));b.disabled=true;b.textContent="Saving, this can take a few minutes…";
+  try{const {failed}=await api("/api/reserve",{items:todo.map(d=>({mac:d.mac,ip:d.ip}))});
+    notice=Object.keys(failed).length?"Not reserved. "+todo.filter(d=>failed[d.mac]).map(d=>`${label(d)}: ${failed[d.mac]}`).join(" "):"";picked.clear()}
+  catch(x){notice="Could not reserve. "+x.message}
+  b.disabled=false;b.textContent="Reserve current addresses";await load();draw()};
+$("#all").onchange=e=>{shown().filter(canPick).forEach(d=>e.target.checked?picked.add(d.mac):picked.delete(d.mac));draw()};
+$("#q").oninput=$("#show").onchange=draw;$("#refresh").onclick=async()=>{notice="";try{await api("/api/refresh",{})}catch(x){fail(x.message)}load()};
+$("#reconnect").onclick=async()=>{try{await api("/api/reconnect",{})}catch(x){fail(x.message);return}load()};
+document.querySelectorAll("[data-sort]").forEach(b=>b.onclick=()=>{dir=sort===b.dataset.sort?-dir:1;sort=b.dataset.sort;draw()});
+(async function poll(){if(!document.hidden&&!$("#dlg").open)await load();setTimeout(poll,data&&!data.step?5000:1500)})();
+</script>
+</html>

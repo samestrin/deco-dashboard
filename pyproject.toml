@@ -1,0 +1,32 @@
+[project]
+name = "deco-dashboard"
+version = "0.1.0"
+description = "Manage the devices on a TP-Link Deco mesh from your Mac, in one page, without the phone app."
+readme = "README.md"
+license = "MIT"
+authors = [{name = "Sam Estrin"}]
+requires-python = ">=3.14"
+# Keep this the same as the list at the top of deco.py (a test checks it).
+dependencies = [
+    "tplink-deco-api @ git+https://github.com/roquerodrigo/tplink-deco-api@894bb9d0f186ae939080b05f44911ae1a03ba928",
+]
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.14"]
+
+[project.urls]
+Repository = "https://github.com/samestrin/deco-dashboard"
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
